@@ -15,6 +15,7 @@ import pandas as pd
 ROOT = Path(__file__).resolve().parents[1]
 DATA_PATH = ROOT / "data" / "bbg_sofr_curve_490_20261015.xlsx"
 SWPM_PATH = ROOT / "data" / "swpm_cashflows.xlsx"
+VOL_PATH = ROOT / "data" / "ATM Swaption Implied Volatility.xlsx"
 NOTIONAL = 1e8
 
 _UNITS = {"WK": "W", "MO": "M", "YR": "Y"}
@@ -107,3 +108,51 @@ def load_swpm_cashflows(path: str | Path = SWPM_PATH) -> dict[str, pd.DataFrame]
         "pv": raw["PV"].astype(float),
     })
     return {"fixed": leg("Payments(Rcv)"), "float": leg("Payments(Pay)"), "net": net}
+
+
+def _years(label: str) -> float:
+    """'1Mo' -> 1/12, '18Mo' -> 1.5, '10Yr' -> 10.0."""
+    m = re.fullmatch(r"\s*(\d+)\s*(Mo|Yr)\s*", str(label))
+    if m is None:
+        raise ValueError(f"Unrecognised expiry/tenor: {label!r}")
+    n = int(m.group(1))
+    return n / 12 if m.group(2) == "Mo" else float(n)
+
+
+def load_atm_vols(path: str | Path = VOL_PATH) -> pd.DataFrame:
+    """Bloomberg VCUB ATM normal (OIS) swaption vols, observed 2026-10-15.
+
+    The sheet is a grid: expiry down the rows (1Mo..30Yr), underlying swap
+    tenor across the columns (1Yr..30Yr), vols in bp.
+
+    Returns
+    -------
+    Long DataFrame, one row per (expiry, tenor):
+        expiry_years : float (1Mo -> 1/12, 18Mo -> 1.5)
+        tenor_years  : float
+        normal_vol   : float, decimal (97.22bp -> 0.009722)
+    """
+    raw = pd.read_excel(path, sheet_name="Quotes", engine="openpyxl")
+    raw = raw[raw["Expiry"].astype(str).str.fullmatch(r"\d+(Mo|Yr)")]
+    long = raw.melt(id_vars="Expiry", var_name="tenor", value_name="vol_bp")
+    return pd.DataFrame({
+        "expiry_years": long["Expiry"].map(_years),
+        "tenor_years": long["tenor"].map(_years),
+        "normal_vol": long["vol_bp"].astype(float) / 1e4,
+    }).sort_values(["expiry_years", "tenor_years"], ignore_index=True)
+
+
+def coterminal_10y(vols: pd.DataFrame | None = None) -> pd.DataFrame:
+    """The 9 co-terminal swaptions ending at 10Y: 1x9, 2x8, ..., 9x1.
+
+    Returns expiry_years, tenor_years (ints) and normal_vol (decimal), 9 rows
+    in expiry order.
+    """
+    vols = load_atm_vols() if vols is None else vols
+    pairs = [(e, 10 - e) for e in range(1, 10)]
+    by_pair = vols.set_index(["expiry_years", "tenor_years"])["normal_vol"]
+    return pd.DataFrame({
+        "expiry_years": [e for e, _ in pairs],
+        "tenor_years": [t for _, t in pairs],
+        "normal_vol": [float(by_pair[(float(e), float(t))]) for e, t in pairs],
+    })

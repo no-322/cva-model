@@ -58,6 +58,8 @@
 
 ## Hull–White
 
+- Hull–White assumes short rate distribution as normal so ZCB is Black-style (log-normal). Swap rate is Bachelier approximately.
+- $\sigma$ scales every vol up or down, $\kappa$ shrinks the vol based on expiry and tenor.
 - Short rates are not observable. Limit of forward rate is the short rate.
 - Taking $E^Q[r_T]$ doesn't give the forward rate $f(0, T)$, but it does under the T-forward measure: $f(0, T) = E^{Q_T}[r_T]$. Under $Q$ they differ by a convexity term.
 - The problem with HW1F is that it models all rates as perfectly correlated (one factor), which is unrealistic.
@@ -90,3 +92,12 @@
 ### Q: Rates can go negative in Hull–White. Does that matter for CVA on a swap?
 
 - Rates can go negative (e.g. EUR and JPY), so HW1F makes sense. For a receiver swap, value increases when rates fall, so ignoring negative rates makes us underestimate expected exposure. At the same time using HW1F causes the short rates to be a Gaussian around $\alpha(t)$ and this can put more weight on very negative rates than the real world does. We will know which model is true representation only when we consider deep receiver swaps. Since we use only ATM this can't be inferred.
+
+## Swaptions
+
+- When calculating $S_0$ for swaption we use the approximation that accrual date and payment date are same. It did not work in net PV of swaps but works here because for NPV we had to discount to a different date which caused different amount to be inferred based on approximation. Here since we divide $\Delta DF$ by $A_0$ the ratio is approx 1. So it doesn't make much of a difference.
+
+## Jamshidian
+
+- We use the Jamshidian trick to find critical value $r^*$. A payer swaption can be thought of as a put. But it is not a single put and not a sum of puts either. We have $(1 - \sum c_i P(T, T_i))^+$ as payer swaption payoff. Since it is monotone in r, we can use a 1D root finding algo to find $r^*$. Swaption is exercised if $r(T) > r^*$, every bond is below its strike and we exercise. The drawback is that this assumes one factor model. If we had more than one factor, the monotone assumption falls apart. This doesn't work for Bermudan either, because there is no closed form solution. We use HW to figure out kappa, sigma then price the swaption using LS.
+- Once we have the Jamshidian $r^*$ for every swaption (individually) we calibrate all the coterminal ones to find kappa, sigma. 

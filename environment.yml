@@ -7,3 +7,4 @@ dependencies:
   - openpyxl
   - pytest
   - matplotlib
+  - scipy

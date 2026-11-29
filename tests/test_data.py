@@ -38,3 +38,22 @@ def test_swpm_cashflows():
         f = cf[leg]
         assert ((f["coupon"] + f["principal"]) - f["payment"]).abs().max() < 1e-6
     assert cf["fixed"]["coupon"].iloc[0] == pytest.approx(4_563_853.54, abs=0.01)
+
+
+def test_atm_vols():
+    from src.data import load_atm_vols
+    v = load_atm_vols()
+    assert list(v.columns) == ["expiry_years", "tenor_years", "normal_vol"]
+    assert len(v) == 21 * 15
+    first = v.iloc[0]   # 1Mo x 1Yr
+    assert first["expiry_years"] == pytest.approx(1 / 12)
+    assert first["tenor_years"] == 1.0
+    assert first["normal_vol"] == pytest.approx(0.009722)
+
+
+def test_coterminal_10y():
+    from src.data import coterminal_10y
+    c = coterminal_10y()
+    assert list(zip(c["expiry_years"], c["tenor_years"])) == [(e, 10 - e) for e in range(1, 10)]
+    assert c["normal_vol"].iloc[0] == pytest.approx(0.010027)   # 1x9 = 100.27bp
+    assert c["normal_vol"].iloc[-1] == pytest.approx(0.009470)  # 9x1 = 94.70bp
